@@ -7,6 +7,8 @@ import { ReaderView } from "./ReaderView";
 const fixture = vi.hoisted(() => ({
   events: new Map<string, ReaderEvents>(),
   destroyed: [] as string[],
+  setTheme: vi.fn(async (_theme: typeof defaultTheme) => {}),
+  getTOC: vi.fn(async (): Promise<[]> => []),
 }));
 vi.mock("./readers/pdf", () => ({
   PDFReaderAdapter: class {
@@ -20,11 +22,9 @@ vi.mock("./readers/pdf", () => ({
       fixture.events.set(doc.id, this.events);
       this.events.location({ type: "pdf", page: 1 }, 0.1);
     }
-    async setTheme() {}
+    setTheme = fixture.setTheme;
     async highlight() {}
-    async getTOC() {
-      return [];
-    }
+    getTOC = fixture.getTOC;
     async destroy() {
       fixture.destroyed.push(this.id);
     }
@@ -33,7 +33,7 @@ vi.mock("./readers/pdf", () => ({
 let host: HTMLDivElement, root: Root;
 const location = vi.fn(),
   zoom = vi.fn();
-function readers(active: string, ids = ["a", "b"]) {
+function readers(active: string, ids = ["a", "b"], theme = defaultTheme) {
   return (
     <>
       {ids.map((id) => (
@@ -41,7 +41,7 @@ function readers(active: string, ids = ["a", "b"]) {
           key={id}
           document={{ id, type: "pdf" } as Document}
           active={active === id}
-          theme={defaultTheme}
+          theme={theme}
           annotations={[]}
           onReady={() => {}}
           events={{
@@ -67,6 +67,19 @@ afterEach(async () => {
   fixture.destroyed.length = 0;
   vi.clearAllMocks();
   vi.unstubAllGlobals();
+});
+
+it("applies an appearance change made while the PDF outline is loading", async () => {
+  let finishOutline!: () => void;
+  fixture.getTOC.mockImplementationOnce(() => new Promise<[]>((resolve) => {
+    finishOutline = () => resolve([]);
+  }));
+  await act(async () => root.render(readers("a", ["a"])));
+  expect(fixture.getTOC).toHaveBeenCalledOnce();
+  const paper = { ...defaultTheme, mode: "sepia" as const };
+  await act(async () => root.render(readers("a", ["a"], paper)));
+  await act(async () => finishOutline());
+  expect(fixture.setTheme).toHaveBeenLastCalledWith(paper);
 });
 it("does not let hidden reader events change progress or zoom, and reuses its engine when activated", async () => {
   await act(async () => root.render(readers("a", ["a"])));

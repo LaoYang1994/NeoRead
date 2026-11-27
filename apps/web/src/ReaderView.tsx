@@ -130,7 +130,8 @@ export function ReaderView({
       engine.preferTheme?.(latest.current.theme);
       await engine.open(doc);
       if (disposed) return;
-      await engine.setTheme(latest.current.theme);
+      const openingTheme = latest.current.theme;
+      await engine.setTheme(openingTheme);
       await engine.highlight(latest.current.annotations).catch((e) => {
         if (!disposed) toast.error(e.message);
       });
@@ -138,6 +139,11 @@ export function ReaderView({
       const toc = await engine.getTOC();
       if (disposed) return;
       adapter.current = engine;
+      // Theme effects could not reach the adapter while its outline was loading.
+      if (latest.current.theme !== openingTheme) {
+        await engine.setTheme(latest.current.theme);
+        if (disposed) return;
+      }
       latest.current.onReady(engine, toc);
       setLoading(false);
     };
