@@ -296,14 +296,14 @@ it("reuses mapped ink across repeated paints and non-paint instructions", async 
   expect(mapColor).toHaveBeenCalledWith("#000000");
 });
 
-it.each(["soft", "high"] as const)(
-  "%s renders vectors and glyphs directly in target colors, preserving images and masks",
-  async (contrast) => {
-    const colors = pdfObjectColors({
-      ...defaultTheme,
-      mode: "dark",
-      pdfDarkContrast: contrast,
-    })!;
+it.each([
+  { mode: "dark", pdfDarkContrast: "soft" },
+  { mode: "dark", pdfDarkContrast: "high" },
+  { mode: "sepia" },
+] as const)(
+  "%j renders vectors and glyphs directly in target colors, preserving images and masks",
+  async (theme) => {
+    const colors = pdfObjectColors({ ...defaultTheme, ...theme })!;
     const original = await fixture(null);
     const reference = await fixture(colors);
     // Multiple non-integer scales exercise glyph antialiasing without a second

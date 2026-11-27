@@ -125,8 +125,25 @@ export interface PDFObjectColors {
   foreground: string;
   mapColor: (color: string) => string;
 }
+
+// Match the Paper translation pane (#1f1e1d ink on #f7f6f2). Only neutral
+// drawing colors lie on this ramp; colored diagrams keep their original hues.
+const paperGrays = Array.from({ length: 256 }, (_, gray) => {
+  const channel = (ink: number, paper: number) =>
+    Math.round(ink + ((paper - ink) * gray) / 255).toString(16).padStart(2, "0");
+  return "#" + channel(0x1f, 0xf7) + channel(0x1e, 0xf6) + channel(0x1d, 0xf2);
+});
+const paperColors: PDFObjectColors = {
+  background: paperGrays[255],
+  foreground: paperGrays[0],
+  mapColor(color) {
+    const gray = /^#([\da-f]{2})\1\1$/i.exec(color);
+    return gray ? paperGrays[parseInt(gray[1], 16)] : color;
+  },
+};
 const palettes = new Map<PDFDarkContrast, PDFObjectColors>();
 export function pdfObjectColors(theme: ReaderTheme): PDFObjectColors | null {
+  if (theme.mode === "sepia") return paperColors;
   if (theme.mode !== "dark") return null;
   const contrast = theme.pdfDarkContrast ?? "soft";
   let palette = palettes.get(contrast);
