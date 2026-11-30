@@ -309,13 +309,56 @@ export function LinkPreviewPanel({
           <span className="link-preview-label">第 {current.page} 页</span>
           {actions}
         </div>
-        <img
-          src={current.image}
-          alt={`第 ${current.page} 页链接目标`}
-          style={{ aspectRatio: current.ratio }}
-        />
+        <HoverImage preview={current} renderKey={renderKey} />
       </PopoverContent>
     </Popover>
+  );
+}
+
+function HoverImage({
+  preview,
+  renderKey,
+}: {
+  preview: LinkPreview;
+  renderKey: string;
+}) {
+  const image = useRef<HTMLImageElement>(null);
+  const [crop, setCrop] = useState<{
+    preview: LinkPreview;
+    key: string;
+    src: string;
+  }>();
+  useEffect(() => {
+    if (
+      !preview.renderImage ||
+      !preview.imagePalette ||
+      preview.imagePalette === renderKey
+    )
+      return;
+    const controller = new AbortController();
+    const width = Math.ceil(
+      (image.current?.clientWidth || 400) * (window.devicePixelRatio || 1),
+    );
+    void preview
+      .renderImage(width, controller.signal)
+      .then((src) => {
+        if (!controller.signal.aborted)
+          setCrop({ preview, key: renderKey, src });
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [preview, renderKey]);
+  return (
+    <img
+      ref={image}
+      src={
+        crop?.preview === preview && crop.key === renderKey
+          ? crop.src
+          : preview.image
+      }
+      alt={`第 ${preview.page} 页链接目标`}
+      style={{ aspectRatio: preview.ratio }}
+    />
   );
 }
 

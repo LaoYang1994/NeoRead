@@ -2597,3 +2597,34 @@ it("lets an explicit jump supersede the queued source viewport restore", async (
     vi.useRealTimers();
   }
 });
+
+it("shares the selected paper and ink across translated and reflowed views", async () => {
+  const green = {
+    ...defaultTheme,
+    mode: "dark" as const,
+    pdfBackgroundMode: "green" as const,
+  };
+  await renderView(green, [], [], undefined, undefined, "parallel");
+  const surface = host.querySelector<HTMLElement>(".pdf-reading")!;
+  expect(surface.querySelector(".translation-document")).not.toBeNull();
+  expect(surface.style.getPropertyValue("--pdf-reading-paper")).toBe("#e4efe0");
+  expect(surface.style.getPropertyValue("--pdf-reading-ink")).toBe("#243528");
+  expect(surface.dataset.pdfPaper).toBe("light");
+  await renderView(
+    {
+      ...green,
+      mode: "light",
+      pdfBackgroundMode: "custom",
+      pdfCustomBackground: "#14223a",
+    },
+    [],
+    [],
+    undefined,
+    undefined,
+    "reflow",
+  );
+  expect(surface.querySelector(".reflow-source")).not.toBeNull();
+  expect(surface.style.getPropertyValue("--pdf-reading-paper")).toBe("#14223a");
+  expect(surface.style.getPropertyValue("--pdf-reading-ink")).toBe("#ffffff");
+  expect(surface.dataset.pdfPaper).toBe("dark");
+});

@@ -1,4 +1,8 @@
-import type { ReaderTheme } from "@neoread/core";
+import {
+  contrastingTextColor,
+  validHexColor,
+  type ReaderTheme,
+} from "@neoread/core";
 
 /** "soft" is graphite, recolored onto the dark theme's warm surface; "high" is pure black. */
 export type PDFDarkContrast = "high" | "soft";
@@ -121,19 +125,83 @@ export function adaptPDFColor(
 
 /** Consumed by the pinned PDF.js patch, entirely on the renderer thread. */
 export interface PDFObjectColors {
+  /** Includes the drawing algorithm, so dark mode and custom black stay distinct. */
+  key: string;
+  darkPaper: boolean;
   background: string;
   foreground: string;
   mapColor: (color: string) => string;
 }
+
+function neutralPalette(
+  background: string,
+  foreground: string,
+): PDFObjectColors {
+  const channels = [1, 3, 5].map((offset) => [
+    parseInt(background.slice(offset, offset + 2), 16),
+    parseInt(foreground.slice(offset, offset + 2), 16),
+  ]);
+  const grays = Array.from(
+    { length: 256 },
+    (_, gray) =>
+      "#" +
+      channels
+        .map(([paper, ink]) =>
+          Math.round(ink + ((paper - ink) * gray) / 255)
+            .toString(16)
+            .padStart(2, "0"),
+        )
+        .join(""),
+  );
+  return {
+    key: `neutral:${background}:${foreground}`,
+    darkPaper: contrastingTextColor(background) === "#ffffff",
+    background,
+    foreground,
+    mapColor(color) {
+      const gray = /^#([\da-f]{2})\1\1$/i.exec(color);
+      return gray ? grays[parseInt(gray[1], 16)] : color;
+    },
+  };
+}
+
+export function pdfBackgroundMode(
+  theme: ReaderTheme,
+): NonNullable<ReaderTheme["pdfBackgroundMode"]> {
+  if (theme.pdfBackgroundMode === "green") return "green";
+  if (
+    theme.pdfBackgroundMode === "custom" &&
+    validHexColor(theme.pdfCustomBackground)
+  )
+    return "custom";
+  return "appearance";
+}
+
+const paperColors = neutralPalette("#f7f6f2", "#1f1e1d");
+const greenColors = neutralPalette("#e4efe0", "#243528");
+// A color picker can emit hundreds of values while dragging.
+let lastCustom: PDFObjectColors | undefined;
 const palettes = new Map<PDFDarkContrast, PDFObjectColors>();
 export function pdfObjectColors(theme: ReaderTheme): PDFObjectColors | null {
+  const mode = pdfBackgroundMode(theme);
+  if (mode === "green") return greenColors;
+  if (mode === "custom") {
+    const background = theme.pdfCustomBackground!.toLowerCase();
+    if (lastCustom?.background !== background) {
+      lastCustom = neutralPalette(background, contrastingTextColor(background));
+    }
+    return lastCustom;
+  }
+  if (theme.mode === "sepia") return paperColors;
   if (theme.mode !== "dark") return null;
-  const contrast = theme.pdfDarkContrast ?? "soft";
+  const contrast = theme.pdfDarkContrast === "high" ? "high" : "soft";
   let palette = palettes.get(contrast);
   if (!palette) {
     const colors = new Map<string, string>();
     palette = {
       ...pdfDarkPalette(contrast),
+      key: `dark:${contrast}`,
+      darkPaper: true,
       mapColor(color) {
         const cached = colors.get(color);
         if (cached) return cached;

@@ -46,6 +46,7 @@ import { Popover, PopoverContent } from "@neoread/ui/components/popover";
 import { toast } from "sonner";
 import { ReaderView } from "../ReaderView";
 import { overlap, ReadingSync } from "../readers/pdf-reading";
+import { pdfBackgroundMode, pdfObjectColors } from "../readers/pdf-dark-mode";
 import { animatePDFScroll } from "../readers/pdf-scroll";
 import { TranslationPanes } from "./TranslationPanes";
 import { useSettledSourceFollow } from "./useSettledSourceFollow";
@@ -313,7 +314,8 @@ export function PDFReadingView({
     selection = useRef<ReaderSelection | null>(null),
     scrollFrame = useRef(0);
   const equationNumbers = useMemo(() => formulaNumbers(blocks), [blocks]);
-  const imageTheme = `${theme.mode}:${theme.pdfDarkContrast ?? "soft"}`;
+  const colors = pdfObjectColors(theme);
+  const imageTheme = colors?.key ?? "native";
   const [imageCache, setImageCache] = useState<{
     theme: string;
     cache: ReturnType<typeof blockImageCache>;
@@ -1317,8 +1319,14 @@ export function PDFReadingView({
     <div
       className="pdf-reading"
       style={
-        { "--reading-margin": `${theme.readingMargin}px` } as CSSProperties
+        {
+          "--reading-margin": `${theme.readingMargin}px`,
+          "--pdf-reading-paper": colors?.background,
+          "--pdf-reading-ink": colors?.foreground,
+        } as CSSProperties
       }
+      data-pdf-background={pdfBackgroundMode(theme)}
+      data-pdf-paper={colors?.darkPaper ? "dark" : "light"}
       data-reading-mode={mode}
       data-reflow={reflow || undefined}
       ref={root}

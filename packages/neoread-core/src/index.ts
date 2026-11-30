@@ -414,6 +414,10 @@ export interface ReaderTheme {
   pdfDarkImageMode?: "preserve" | "invert" | "adaptive";
   /** Contrast used for PDF text and paper while the dark reading appearance is active. */
   pdfDarkContrast?: "high" | "soft";
+  /** The PDF paper preference shared by source pages and translated text. */
+  pdfBackgroundMode?: "appearance" | "green" | "custom";
+  /** Last chosen opaque sRGB paper color, retained across mode changes. */
+  pdfCustomBackground?: string;
   autoGenerateOverview?: boolean;
   /** Estimated total document-agent context; output and history reserve is included. */
   documentContextTokens?: number;
@@ -478,12 +482,31 @@ export interface ReaderTheme {
   /** The text selection toolbar opens on right click instead of on selecting. */
   selectionToolbarOnContextMenu?: boolean;
 }
-export function validBrandColor(value: unknown): value is string {
+export function validHexColor(value: unknown): value is string {
   return (
     typeof value === "string" &&
     value.length === 7 &&
     /^#[0-9a-f]{6}$/i.test(value)
   );
+}
+
+export const validBrandColor = validHexColor;
+
+/** Higher-contrast black or white ink for an sRGB color composited on a surface. */
+export function contrastingTextColor(
+  color: string,
+  surface = color,
+  opacity = 1,
+) {
+  const channels = [1, 3, 5].map((offset) => {
+    const rgb = parseInt(color.slice(offset, offset + 2), 16);
+    const base = parseInt(surface.slice(offset, offset + 2), 16);
+    const value = (rgb * opacity + base * (1 - opacity)) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance =
+    0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  return luminance >= Math.sqrt(1.05 * 0.05) - 0.05 ? "#000000" : "#ffffff";
 }
 
 /** Keep only the four bounded color values when forwarding settings to another process. */
@@ -559,6 +582,8 @@ export interface LinkPreview {
   anchor: { left: number; top: number; width: number; height: number };
   page: number;
   image: string;
+  /** Effective drawing palette of the initial PDF crop. */
+  imagePalette?: string;
   /** Image width divided by height. */
   ratio: number;
   /** Exact target for the preview's explicit navigation control. */

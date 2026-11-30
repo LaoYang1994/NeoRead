@@ -42,6 +42,9 @@ export function ImagePreview({
   const [highResolution, setHighResolution] = useState<string>();
   const [rendering, setRendering] = useState(!!render);
   useEffect(() => {
+    setHighResolution(undefined);
+    setRendering(!!render);
+    setError(false);
     if (!render) return;
     const controller = new AbortController();
     let url: string | undefined;

@@ -309,6 +309,7 @@ export class PDFLinkPreview {
       },
       page: target.pageIndex + 1,
       image: crop.toDataURL("image/png"),
+      imagePalette: pdfObjectColors(this.theme())?.key ?? "native",
       ratio: crop.width / crop.height,
       location: {
         type: "pdf",

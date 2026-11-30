@@ -43,11 +43,12 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-async function show(value: LinkPreview | null, key = "doc") {
+async function show(value: LinkPreview | null, key = "doc", renderKey = "") {
   await act(async () =>
     root.render(
       <LinkPreviewPanel
         key={key}
+        renderKey={renderKey}
         preview={value}
         onDismiss={dismiss}
         onNavigate={navigate}
@@ -221,4 +222,29 @@ it("closes a pinned window with Escape", async () => {
   });
   expect(document.querySelector(".link-preview-window")).toBeNull();
   expect(dismiss).toHaveBeenCalledOnce();
+});
+
+it("refreshes an open hover crop only on a different palette and ignores superseded requests", async () => {
+  const pending: ((value: string) => void)[] = [];
+  const renderImage = vi.fn(
+    (_width: number, _signal: AbortSignal) =>
+      new Promise<string>((resolve) => pending.push(resolve)),
+  );
+  const target = { ...preview, imagePalette: "native", renderImage };
+  await show(target, "doc", "native");
+  expect(renderImage).not.toHaveBeenCalled();
+  await show(target, "doc", "green");
+  await show(target, "doc", "custom");
+  expect(renderImage.mock.calls[0][1].aborted).toBe(true);
+  await act(async () => {
+    pending[1]("/custom.png");
+    pending[0]("/old.png");
+  });
+  expect(document.querySelector(".link-preview img")?.getAttribute("src")).toBe(
+    "/custom.png",
+  );
+  await show(target, "doc", "native");
+  expect(document.querySelector(".link-preview img")?.getAttribute("src")).toBe(
+    "/original.png",
+  );
 });

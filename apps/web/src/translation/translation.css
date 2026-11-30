@@ -84,9 +84,27 @@
   color: var(--foreground);
   overflow-anchor: auto;
 }
-.pdf-reading[data-theme="dark"] .translation-document {
-  background: var(--pdf-dark-paper);
-  color: var(--pdf-dark-ink);
+.pdf-reading .translation-document {
+  background: var(--pdf-reading-paper, var(--background));
+  color: var(--pdf-reading-ink, var(--foreground));
+}
+.pdf-reading:is([data-pdf-background="green"], [data-pdf-background="custom"])
+  .translation-document {
+  --background: var(--pdf-reading-paper);
+  --foreground: var(--pdf-reading-ink);
+  --border: color-mix(in srgb, var(--pdf-reading-ink) 30%, var(--pdf-reading-paper));
+  --muted-foreground: color-mix(in srgb, var(--pdf-reading-ink) 86%, var(--pdf-reading-paper));
+  --primary: var(--pdf-reading-ink);
+  --primary-5: color-mix(in srgb, var(--primary) 5%, transparent);
+  --primary-10: color-mix(in srgb, var(--primary) 10%, transparent);
+  --pdf-selection: color-mix(in srgb, var(--pdf-reading-ink) 24%, transparent);
+}
+/* A citation can share the exact color of a custom page. Keep it identifiable. */
+.pdf-reading:is([data-pdf-background="green"], [data-pdf-background="custom"])
+  .translation-document :is(.message-markdown, .reflow-source) a[href^="#neoread-citation?"] {
+  color: var(--pdf-reading-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .translation-document section {
   position: relative;
@@ -163,13 +181,13 @@
 }
 .translation-document ::highlight(neoread-translation-selection) {
   background-color: rgba(59, 130, 246, 0.3);
-  background-color: color-mix(in srgb, AccentColor 30%, transparent);
+  background-color: var(--pdf-selection, color-mix(in srgb, AccentColor 30%, transparent));
 }
 /* Same transient color as the PDF pane's .neoread-location-highlight. */
 .translation-document ::highlight(neoread-reference-flash) {
   background-color: rgb(0 90 255 / 24%);
 }
-.pdf-reading[data-theme="dark"]
+.pdf-reading[data-pdf-paper="dark"]
   .translation-document
   ::highlight(neoread-reference-flash) {
   background-color: rgb(100 170 255 / 36%);
@@ -184,7 +202,7 @@
 .translation-document
   .katex[data-formula-highlight~="neoread-translation-selection"] {
   background-color: rgba(59, 130, 246, 0.3);
-  background-color: color-mix(in srgb, AccentColor 30%, transparent);
+  background-color: var(--pdf-selection, color-mix(in srgb, AccentColor 30%, transparent));
   border-radius: 2px;
 }
 .translation-document .katex ::highlight(neoread-translation-selection) {
@@ -319,7 +337,7 @@
     scroll-behavior: auto;
   }
 }
-.pdf-reading[data-theme="sepia"] .translation-document,
+
 .epub-reading[data-theme="sepia"] .translation-document {
   background: #f7f6f2;
   color: #1f1e1d;
