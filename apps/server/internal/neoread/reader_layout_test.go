@@ -8,7 +8,7 @@ import (
 
 func TestReaderLayoutSettingsSurviveReopen(t *testing.T) {
 	s := testServer(t)
-	settings := `{"zoom":1.4,"readerLayout":{"navigationWidth":21,"assistantWidth":32,"navigationOpen":false,"assistantOpen":true,"sourceWidth":63,"swapped":true}}`
+	settings := `{"zoom":1.4,"pdfBackgroundMode":"custom","pdfCustomBackground":"#172337","readerLayout":{"navigationWidth":21,"assistantWidth":32,"navigationOpen":false,"assistantOpen":true,"sourceWidth":63,"swapped":true}}`
 	w := request(t, s, "PUT", "/api/settings", strings.NewReader(settings))
 	if w.Code != 200 {
 		t.Fatalf("save: %d %s", w.Code, w.Body.String())

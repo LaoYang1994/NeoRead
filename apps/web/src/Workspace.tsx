@@ -137,6 +137,7 @@ import { pdfModeLocation, savePDFProgress } from "./pdf-progress";
 import { ReadingTextControls } from "./ReadingTextControls";
 import { translationFont } from "./appearance";
 import { AppearancePicker } from "./AppearancePicker";
+import { pdfObjectColors } from "./readers/pdf-dark-mode";
 import { SearchInput } from "./SearchInput";
 function IconButton({
   label,
@@ -459,12 +460,17 @@ export function Workspace({
   const [quotes, setQuotes] = useState<ReaderSelection[]>([]);
   const [images, setImages] = useState<ImageAttachment[]>([]);
   const [previewImage, setPreviewImage] = useState<ImageAttachment>();
+  const previewPalette =
+    doc.type === "pdf"
+      ? (pdfObjectColors(theme)?.key ?? "native")
+      : `${theme.mode}:${theme.pdfDarkContrast}`;
   const renderPreviewImage = useMemo(
     () =>
       previewImage && renderBlockImage
-        ? (signal: AbortSignal) => renderBlockImage(previewImage.id, signal)
+        ? (signal: AbortSignal) =>
+            renderBlockImage(previewImage.id, signal, undefined, theme)
         : undefined,
-    [previewImage, renderBlockImage],
+    [previewImage, renderBlockImage, previewPalette],
   );
   const composeInput = useRef<HTMLTextAreaElement>(null);
   const composerDrafts = useRef(
@@ -1318,7 +1324,11 @@ export function Workspace({
                 <div ref={setSourceAutoCenterToolbar} />
               </div>
               <div className="space-y-4">
-                <AppearancePicker theme={theme} setTheme={setTheme} />
+                <AppearancePicker
+                  theme={theme}
+                  setTheme={setTheme}
+                  showPDFBackground={doc.type === "pdf"}
+                />
                 <ReadingTextControls
                   theme={theme}
                   setTheme={setTheme}
@@ -1969,7 +1979,7 @@ export function Workspace({
             toast.error(String(error)),
           )
         }
-        renderKey={`${theme.mode}:${theme.pdfDarkContrast}`}
+        renderKey={previewPalette}
       />
       {active && previewImage && (
         <ImagePreview

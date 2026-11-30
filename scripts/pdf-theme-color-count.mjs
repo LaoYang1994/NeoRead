@@ -2,7 +2,7 @@
 // Usage: node scripts/pdf-theme-color-count.mjs /path/to/document.pdf 1 2 10
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 
 const [file, ...pageArgs] = process.argv.slice(2);
@@ -16,12 +16,19 @@ const require = createRequire(
   new URL("../apps/processor/package.json", import.meta.url),
 );
 const { createCanvas } = require("@napi-rs/canvas");
-const { transformSync } = require("esbuild");
-const source = await readFile(
-  new URL("../apps/web/src/readers/pdf-dark-mode.ts", import.meta.url),
-  "utf8",
-);
-const { code } = transformSync(source, { loader: "ts", format: "esm" });
+const { buildSync } = require("esbuild");
+const { outputFiles } = buildSync({
+  entryPoints: [
+    fileURLToPath(
+      new URL("../apps/web/src/readers/pdf-dark-mode.ts", import.meta.url),
+    ),
+  ],
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  write: false,
+});
+const code = outputFiles[0].text;
 const { pdfObjectColors } = await import(
   "data:text/javascript;base64," + Buffer.from(code).toString("base64")
 );

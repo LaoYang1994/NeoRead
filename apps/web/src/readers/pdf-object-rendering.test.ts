@@ -300,6 +300,12 @@ it.each([
   { mode: "dark", pdfDarkContrast: "soft" },
   { mode: "dark", pdfDarkContrast: "high" },
   { mode: "sepia" },
+  { mode: "dark", pdfBackgroundMode: "green" },
+  {
+    mode: "light",
+    pdfBackgroundMode: "custom",
+    pdfCustomBackground: "#172337",
+  },
 ] as const)(
   "%j renders vectors and glyphs directly in target colors, preserving images and masks",
   async (theme) => {
@@ -323,3 +329,15 @@ it.each([
   },
   30_000,
 );
+
+it("fills an unpainted PDF canvas with the selected paper", async () => {
+  const doc = await PDFDocument.create();
+  doc.addPage([20, 20]);
+  const colors = pdfObjectColors({
+    ...defaultTheme,
+    pdfBackgroundMode: "green",
+  })!;
+  expect(
+    Array.from((await render(await doc.save(), 1, colors)).slice(0, 4)),
+  ).toEqual([0xe4, 0xef, 0xe0, 255]);
+});

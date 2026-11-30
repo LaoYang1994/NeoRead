@@ -1,5 +1,10 @@
 import { useMemo, useSyncExternalStore } from "react";
-import { defaultTheme, validBrandColor, type ReaderTheme } from "@neoread/core";
+import {
+  contrastingTextColor,
+  defaultTheme,
+  validBrandColor,
+  type ReaderTheme,
+} from "@neoread/core";
 const query = "(prefers-color-scheme: dark)";
 
 type BrandMode = keyof NonNullable<ReaderTheme["brandColors"]>;
@@ -12,23 +17,6 @@ const defaultBrandColors: Record<BrandMode, string> = {
   dark: "#e4dfda",
   black: "#e4e4e4",
 };
-
-function brandForeground(color: string, sepia: boolean) {
-  const rgb = Number.parseInt(color.slice(1), 16);
-  const linear = (value: number, surface: number) => {
-    const channel = (sepia ? value * 0.9 + surface * 0.1 : value) / 255;
-    return channel <= 0.04045
-      ? channel / 12.92
-      : ((channel + 0.055) / 1.055) ** 2.4;
-  };
-  // Paper's primary is 90% opaque on its #f7f6f2 surface.
-  const luminance =
-    0.2126 * linear(rgb >> 16, 247) +
-    0.7152 * linear((rgb >> 8) & 255, 246) +
-    0.0722 * linear(rgb & 255, 242);
-  // Pick the higher WCAG contrast ratio against black or white.
-  return luminance >= Math.sqrt(1.05 * 0.05) - 0.05 ? "#000000" : "#ffffff";
-}
 
 export function themeBrandColor(theme: ThemePalette) {
   const mode: BrandMode =
@@ -56,7 +44,11 @@ export function applyDocumentTheme(theme: ThemePalette) {
     root.style.setProperty("--brand", customColor);
     root.style.setProperty(
       "--primary-foreground",
-      brandForeground(customColor, theme.mode === "sepia"),
+      contrastingTextColor(
+        customColor,
+        "#f7f6f2",
+        theme.mode === "sepia" ? 0.9 : 1,
+      ),
     );
   } else {
     root.style.removeProperty("--brand");

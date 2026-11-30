@@ -164,3 +164,36 @@ it("reports only the first failed render with bounded metadata", async () => {
     detail: "pipeline=object-colors; layer=detail",
   });
 });
+
+it("updates actual page tone and redraws only when effective drawing colors change", async () => {
+  const green = { ...defaultTheme, pdfBackgroundMode: "green" as const };
+  adapter.preferTheme(green);
+  expect(host.dataset.pdfPaper).toBe("light");
+  await adapter.open(doc);
+  fixture.refresh.mockClear();
+  await adapter.setTheme({ ...green, mode: "dark" });
+  expect(host.dataset.pdfPaper).toBe("light");
+  expect(fixture.refresh).not.toHaveBeenCalled();
+  const custom = {
+    ...green,
+    mode: "light" as const,
+    pdfBackgroundMode: "custom" as const,
+    pdfCustomBackground: "#14223A",
+  };
+  await adapter.setTheme(custom);
+  expect(host.dataset.pdfPaper).toBe("dark");
+  expect(
+    host
+      .querySelector<HTMLElement>(".pdfViewer")
+      ?.style.getPropertyValue("--page-bg-color"),
+  ).toBe("#14223a");
+  await adapter.setTheme({
+    ...custom,
+    pdfCustomBackground: "#14223a",
+    readingMargin: 40,
+  });
+  expect(fixture.refresh).toHaveBeenCalledTimes(1);
+  await adapter.setTheme({ ...custom, pdfCustomBackground: "#e0e8f0" });
+  expect(fixture.refresh).toHaveBeenCalledTimes(2);
+  expect(host.dataset.pdfPaper).toBe("light");
+});

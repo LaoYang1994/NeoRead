@@ -277,9 +277,15 @@ export class PDFReaderAdapter implements ReaderAdapter {
   }
   preferTheme(theme: ReaderTheme) {
     this.theme = theme;
-    this.viewer.pageColors = pdfObjectColors(theme);
+    const colors = pdfObjectColors(theme);
+    this.viewer.pageColors = colors;
     this.container.dataset.theme = theme.mode;
     this.container.dataset.darkContrast = theme.pdfDarkContrast ?? "soft";
+    this.container.dataset.pdfPaper = colors?.darkPaper ? "dark" : "light";
+    this.container
+      .querySelector<HTMLElement>(".pdfViewer")
+      ?.style.setProperty("--page-bg-color", colors?.background ?? "#ffffff");
+    return colors;
   }
   async open(doc: Document) {
     this.task = pdfjs.getDocument({
@@ -628,17 +634,9 @@ export class PDFReaderAdapter implements ReaderAdapter {
     this.annotationLayer.paint();
   }
   async setTheme(theme: ReaderTheme) {
-    const previous = this.theme;
-    const colorsChanged = pdfObjectColors(previous) !== pdfObjectColors(theme);
-    this.theme = theme;
-    const pageColors = pdfObjectColors(theme);
-    this.viewer.pageColors = pageColors;
-    this.container
-      .querySelector<HTMLElement>(".pdfViewer")
-      ?.style.setProperty(
-        "--page-bg-color",
-        pageColors?.background ?? "#ffffff",
-      );
+    const previousKey = pdfObjectColors(this.theme)?.key;
+    const pageColors = this.preferTheme(theme);
+    const colorsChanged = previousKey !== pageColors?.key;
     if (colorsChanged) this.linkPreview.invalidate();
     if (this.pdf && this.appliedZoom !== theme.zoom) {
       this.navigation.stop();
@@ -650,8 +648,6 @@ export class PDFReaderAdapter implements ReaderAdapter {
         : String(theme.zoom);
       this.viewport.reset();
     }
-    this.container.dataset.theme = theme.mode;
-    this.container.dataset.darkContrast = theme.pdfDarkContrast ?? "soft";
     if (this.pdf && colorsChanged) {
       // PDF.js keeps completed canvases until the recolored render is ready.
       this.viewer.refresh(false, { pageColors } as Parameters<
