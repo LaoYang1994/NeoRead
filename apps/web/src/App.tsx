@@ -38,6 +38,7 @@ import {
   DialogDescription,
 } from "@neoread/ui/components/dialog";
 import { toast } from "sonner";
+import { useAgentWaitNotice } from "./agent-wait-notice";
 import { Toaster } from "@neoread/ui/components/sonner";
 import { CiteHost } from "./cite/CiteHost";
 import { NoteImagePreviewHost } from "./NoteImage";
@@ -85,6 +86,7 @@ import { filterDocuments, initialFilters } from "./library";
 import { GuideHost } from "./guide/GuideHost";
 import { SearchInput } from "./SearchInput";
 import { openExternalLink } from "./reading-links";
+import { useModifiedOriginalNotice } from "./original-integrity";
 // Scan detection may finish without changing processing rows, so every poll
 // re-reads OCR notices; refreshOCR coalesces the requests.
 const pollOCR = () => void refreshOCR();
@@ -120,12 +122,14 @@ export function App() {
   const { jobs, error: processingError } = useProcessing(pollOCR);
   useEffect(() => observeReparsedLayouts(jobs), [jobs]);
   useUpdateProgress();
+  useModifiedOriginalNotice(allDocuments);
   const jobsById = useMemo(
     () => new Map(jobs.map((job) => [job.documentId, job])),
     [jobs],
   );
   const [settings, setSettings] = useState(false);
   const [settingsSection, setSettingsSection] = useState<"ocr">();
+  useAgentWaitNotice(jobs, () => setSettings(true));
   const ocrSettingsRequest = useOCRStore((s) => s.settingsRequest);
   useEffect(() => {
     if (!ocrSettingsRequest) return;
@@ -588,7 +592,7 @@ export function App() {
               <div className="window-drag-handle" aria-hidden="true" />
               <LibraryModeSwitcher mode={mode} onChange={switchMode} />
               <Button
-                className="w-full justify-between"
+                className="w-full justify-between rounded-full"
                 variant="outline"
                 onClick={() => setCommand(true)}
               >

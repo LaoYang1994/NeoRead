@@ -11,6 +11,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { splitFormulaTag } from "./formulaNumbers";
 import { reflowSourceParts } from "./reflow";
 import {
   citationHref,
@@ -28,10 +29,12 @@ function MessageMarkdown({
   content,
   blockId,
   onCitation,
+  resizableTables,
 }: {
   content: string;
   blockId?: string;
   onCitation?: (blockId: string, label: string) => void;
+  resizableTables?: boolean;
 }) {
   return (
     <Suspense fallback={<span>{content}</span>}>
@@ -39,6 +42,7 @@ function MessageMarkdown({
         <Markdown
           content={content}
           citationBlockId={onCitation ? blockId : undefined}
+          resizableTables={resizableTables}
         />
       </ReadingLinkNavigation.Provider>
     </Suspense>
@@ -203,6 +207,7 @@ function TranslationContent({
   translation,
   documentId,
   retry,
+  convertTable = retry,
   paused = false,
   linked = [],
   formulaNumber,
@@ -223,6 +228,8 @@ function TranslationContent({
    * also offered for blocks that are idle or held by a paused job.
    */
   retry: () => void;
+  /** Redoes only a table's conversion, keeping its caption translation. */
+  convertTable?: () => void;
   paused?: boolean;
   linked?: number[];
   formulaNumber?: string;
@@ -260,6 +267,48 @@ function TranslationContent({
       }
     />
   ) : null;
+  // PDF tables convert to Markdown during translation. A captioned table's
+  // record status belongs to its caption, so the conversion has its own.
+  const conversion =
+    block.label === "table" && block.image ? translation?.table : undefined;
+  const captioned = !!block.caption?.trim();
+  const tableStatus = captioned ? conversion?.status : translation?.status;
+  const tableError = captioned ? conversion?.error : translation?.error;
+  const table = conversion?.markdown ? (
+    <div className="translation-table">
+      <MessageMarkdown content={conversion.markdown} resizableTables />
+    </div>
+  ) : (
+    image
+  );
+  const tableState =
+    conversion && !conversion.markdown && showTranslation ? (
+      <div className="translation-table-status" role="status">
+        {tableStatus === "failed" ? (
+          <>
+            <span>{tableError || "表格转换失败"}</span>
+            <Button variant="ghost" size="sm" onClick={convertTable}>
+              重试表格
+            </Button>
+          </>
+        ) : tableStatus === "pending" || tableStatus === "running" ? (
+          paused && tableStatus === "pending" ? (
+            <>
+              <span>翻译已暂停</span>
+              <Button variant="ghost" size="sm" onClick={convertTable}>
+                转换表格
+              </Button>
+            </>
+          ) : (
+            <span>表格转换中…</span>
+          )
+        ) : (
+          <Button variant="ghost" size="sm" onClick={convertTable}>
+            转换表格
+          </Button>
+        )}
+      </div>
+    ) : null;
   const formulaFallback = image || <MessageMarkdown content={block.text} />;
   const preservedFailure =
     translation?.status === "failed" &&
@@ -281,17 +330,17 @@ function TranslationContent({
     (translation.status === "complete" || preservedFailure) &&
     translation.formulaMarkdown
   ) {
+    const tagged = splitFormulaTag(translation.formulaMarkdown);
+    const number = tagged.number ?? formulaNumber;
     return (
       <>
         <Suspense
-          fallback={
-            <FormulaRow number={formulaNumber}>{formulaFallback}</FormulaRow>
-          }
+          fallback={<FormulaRow number={number}>{formulaFallback}</FormulaRow>}
         >
           <FormulaFragment
-            content={translation.formulaMarkdown}
+            content={tagged.markdown}
             fallback={formulaFallback}
-            number={formulaNumber}
+            number={number}
           />
         </Suspense>
         {showTranslation && preservedFailure}
@@ -329,7 +378,8 @@ function TranslationContent({
     preservedLabels.includes(block.label) || (asset && !block.caption);
   return (
     <>
-      {image}
+      {table}
+      {tableState}
       {!preserve && source}
       {!preserve && !showTranslation ? null : preserve ? (
         !asset && (

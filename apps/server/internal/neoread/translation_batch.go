@@ -339,6 +339,16 @@ func (s *Server) translateBatch(ctx context.Context, doc Document, m translation
 		}
 		return out
 	}
+	// A rejected login, model permission or quota fails every batch the same
+	// way; keep the paragraphs pending and let the job wait for the user.
+	if agentBlocked(first.err) && ctx.Err() == nil {
+		for _, paragraph := range unfinished() {
+			if err := s.saveTranslation(doc.ID, TranslationBlock{BlockID: paragraph.BlockID, SourceHash: paragraph.SourceHash, Status: "pending", Sentences: []TranslationSentence{}}, m); err != nil {
+				return err
+			}
+		}
+		return agentBlockedError{first.err}
+	}
 	// A provider that ended normally but skipped or broke rows is asked once
 	// more for just those paragraphs. Provider errors are left to the user.
 	if missing := unfinished(); first.err == nil && len(missing) > 0 && ctx.Err() == nil {
@@ -478,20 +488,9 @@ func (s *Server) settleTranslations(ctx context.Context, p *Processing, m transl
 		if len(batches) == 0 {
 			return nil
 		}
-		config := options.apply(s.aiConfig())
-		if !validAgent(config.Primary) || !(primaryCapable(config, taskTranslation) || capable(config, "text-api", false)) {
-			s.configMu.Lock()
-			config = options.apply(s.readAIConfig())
-			if !validAgent(config.Primary) || !(primaryCapable(config, taskTranslation) || capable(config, "text-api", false)) {
-				s.processingMu.Lock()
-				p.Status = "waiting"
-				p.Detail = "请选择主 Agent 并完成文字能力测试，随后继续翻译"
-				err = s.Store.saveProcessing(*p)
-				s.processingMu.Unlock()
-				s.configMu.Unlock()
-				return err
-			}
-			s.configMu.Unlock()
+		config, waiting, err := s.translationAgentConfig(p, options)
+		if err != nil || waiting {
+			return err
 		}
 		var progressMu sync.Mutex
 		progress := func() {
@@ -596,4 +595,75 @@ func translationCounts(items []TranslationBlock) (done, total int) {
 		}
 	}
 	return done, total
+}
+
+func translationAgentReady(c AIConfig) bool {
+	return validAgent(c.Primary) && (primaryCapable(c, taskTranslation) || capable(c, "text-api", false))
+}
+
+// translationAgentConfig returns the config translation work should use. When
+// no agent can serve it (signed out, untested connection), the stage is saved
+// as waiting.
+func (s *Server) translationAgentConfig(p *Processing, options *translationRunOptions) (AIConfig, bool, error) {
+	return s.agentConfigOrWait(p, options, translationAgentReady, "text_capability", "请选择主 Agent 并完成文字能力测试，随后继续翻译")
+}
+
+// Formula images need a vision-capable primary or image-api, exactly as the
+// generation service routes them.
+func (s *Server) formulaAgentReady(c AIConfig) bool {
+	return s.generationService(c).ValidateInput(AIInput{Image: []byte{0}}, false) == nil
+}
+
+// The final check runs under configMu so a concurrent connection change still
+// wakes the saved waiting stage.
+func (s *Server) agentConfigOrWait(p *Processing, options *translationRunOptions, ready func(AIConfig) bool, reason, detail string) (AIConfig, bool, error) {
+	config := options.apply(s.aiConfig())
+	if ready(config) {
+		return config, false, nil
+	}
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
+	config = options.apply(s.readAIConfig())
+	if ready(config) {
+		return config, false, nil
+	}
+	s.processingMu.Lock()
+	defer s.processingMu.Unlock()
+	p.Status = "waiting"
+	p.Detail = detail
+	p.WaitReason = ""
+	s.diagnosticEvent(slog.LevelWarn, "translation.agent_waiting", "documentId", p.DocumentID, "reasonCode", reason)
+	return config, true, s.Store.saveProcessing(*p)
+}
+
+// agentBlockedError marks a provider rejection only the user can resolve:
+// an expired login, a model the account may not use, or exhausted quota.
+type agentBlockedError struct{ err error }
+
+func (e agentBlockedError) Error() string { return e.err.Error() }
+func (e agentBlockedError) Unwrap() error { return e.err }
+
+func agentBlocked(err error) bool {
+	switch errorKind(err) {
+	case ErrorAuthentication, ErrorPermission, ErrorBilling:
+		return true
+	}
+	return false
+}
+
+// waitForBlockedAgent saves the job as waiting on a provider rejection so the
+// next connection change, test or membership refresh resumes it. If a wake
+// already ran since wakes was read, the user acted meanwhile: the job stays
+// runnable and its pending items are retried instead.
+func (s *Server) waitForBlockedAgent(p *Processing, blocked agentBlockedError, wakes uint64) error {
+	s.processingMu.Lock()
+	defer s.processingMu.Unlock()
+	if s.processingWakes.Load() != wakes {
+		return nil
+	}
+	p.Status = "waiting"
+	p.Detail = "翻译已暂停：" + blocked.Error()
+	p.WaitReason = string(errorKind(blocked))
+	s.diagnosticEvent(slog.LevelWarn, "translation.agent_blocked", "documentId", p.DocumentID, "errorCode", p.WaitReason)
+	return s.Store.saveProcessing(*p)
 }

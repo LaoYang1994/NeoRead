@@ -276,6 +276,8 @@ export interface TagBoard {
   match: "all" | "any";
 }
 export interface Document {
+  /** The stored original was edited after import and must be imported again. */
+  originalModified?: boolean;
   category: DocumentCategory;
   categorySource: "default" | "ai" | "manual";
   classificationStatus: "idle" | "pending" | "running" | "failed" | "done";
@@ -406,6 +408,8 @@ export interface ReaderTheme {
   autoTranslateMaxPages?: number;
   /** Minimum layout score for figure panels, 0.2–0.5; lower finds more subfigures. */
   layoutPanelConfidence?: number;
+  /** Concurrent PDF formula conversions, 0–5; 0 leaves formulas as images. */
+  formulaConcurrency?: number;
   /** How figures and embedded images are displayed when a PDF uses dark mode. */
   pdfDarkImageMode?: "preserve" | "invert" | "adaptive";
   /** Contrast used for PDF text and paper while the dark reading appearance is active. */
@@ -799,6 +803,8 @@ export interface Processing {
   translationsDone: number;
   translationsTotal: number;
   detail: string;
+  /** Provider rejection behind a waiting status; absent for an unusable agent. */
+  waitReason?: "authentication" | "permission" | "billing";
   warning?: string;
   updatedAt: string;
   /** Background layout parsing of a book PDF; stays `complete` when done. */
@@ -846,7 +852,21 @@ export interface TranslationBlock {
   status: "idle" | "pending" | "running" | "complete" | "failed";
   sentences: TranslationSentence[];
   formulaMarkdown?: string;
+  /** Table image converted to Markdown; only on PDF table blocks. */
+  table?: TableConversion;
   error?: string;
+}
+/**
+ * A captioned table's record status tracks its caption translation, so the
+ * conversion keeps its own `status`/`error`; a captionless table uses the
+ * record's. An empty status is a conversion nobody requested yet.
+ */
+export interface TableConversion {
+  source: string;
+  status?: "" | "idle" | "pending" | "running" | "complete" | "failed";
+  error?: string;
+  /** Set only once the conversion completed. */
+  markdown?: string;
 }
 export interface AICapability {
   /** Observed time to first reasoning or text output, excluding catalog lookup. */

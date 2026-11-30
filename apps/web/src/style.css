@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "../../../packages/ui/src/styles/shimmer.css";
+@import "../../../packages/ui/src/styles/sonner.css";
 @source "../../../packages/ui/src";
 @custom-variant dark (&:is(.dark *));
 @custom-variant motion-reduce (&:where([data-reduced-motion="true"], [data-reduced-motion="true"] *));
@@ -1100,16 +1101,10 @@ kbd {
   isolation: isolate;
   overflow: auto;
 }
-/* Both reading panes keep a discoverable scrollbar, even before wheel input. */
+/* Both reading panes keep their gutter; the thumb shows while scrolling. */
 .neoread-engine.pdf-container,
 .pdf-reading .translation-document {
-  scrollbar-width: thin;
   scrollbar-gutter: stable;
-  scrollbar-color: var(--muted-foreground) transparent;
-}
-.neoread-engine.pdf-container::-webkit-scrollbar-thumb,
-.pdf-reading .translation-document::-webkit-scrollbar-thumb {
-  background-color: var(--muted-foreground);
 }
 .pdfViewer .page {
   margin: 20px auto !important;
@@ -2611,6 +2606,11 @@ kbd {
   background: white;
   border-radius: 6px;
   max-height: 70vh;
+  /* Still scrolls by wheel and trackpad; no scrollbar chrome or gutter. */
+  scrollbar-width: none;
+}
+.image-preview-scroll::-webkit-scrollbar {
+  display: none;
 }
 .image-preview-scroll img {
   display: block;
@@ -3252,18 +3252,31 @@ kbd {
   overflow-y: auto;
   padding: 8px 20px 24px;
 }
+/* Batch actions float beside the batch button so entering batch mode never
+   shifts the list; the pane's bottom padding keeps the last row uncovered. */
 .paper-batch-bar {
-  position: sticky;
-  top: -8px;
-  z-index: 1;
+  position: absolute;
+  z-index: 15;
+  left: 20px;
+  right: 64px;
+  bottom: 20px;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  margin: -8px -20px 8px;
-  padding: 8px 20px;
-  border-bottom: 1px solid var(--border);
+  height: 36px;
+  padding: 0 4px 0 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+  border: 1px solid var(--border);
+  border-radius: 999px;
   background: var(--background);
+  box-shadow:
+    0 8px 24px -8px rgb(0 0 0 / 0.28),
+    0 1px 3px rgb(0 0 0 / 0.08);
+}
+.paper-batch-bar > * {
+  flex-shrink: 0;
 }
 .paper-list {
   display: flex;

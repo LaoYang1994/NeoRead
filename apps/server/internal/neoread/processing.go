@@ -51,8 +51,11 @@ type Processing struct {
 	TranslationsDone  int    `json:"translationsDone"`
 	TranslationsTotal int    `json:"translationsTotal"`
 	Detail            string `json:"detail"`
-	Warning           string `json:"warning,omitempty"`
-	UpdatedAt         string `json:"updatedAt"`
+	// WaitReason names a provider rejection behind a waiting status:
+	// authentication, permission or billing. Empty for an unusable agent.
+	WaitReason string `json:"waitReason,omitempty"`
+	Warning    string `json:"warning,omitempty"`
+	UpdatedAt  string `json:"updatedAt"`
 }
 type pdfPageBounds struct {
 	X      float64 `json:"x"`
@@ -401,6 +404,8 @@ func (s *Server) StartProcessing(parent context.Context) func() {
 	}
 	var workers sync.WaitGroup
 	workers.Add(1)
+	go func() { defer workers.Done(); s.originalIntegrityWorker(ctx) }()
+	workers.Add(1)
 	go func() {
 		defer workers.Done()
 		if ctx.Err() != nil {
@@ -442,7 +447,7 @@ func (s *Server) StartProcessing(parent context.Context) func() {
 			_ = s.Store.saveProcessing(p)
 		}
 	}
-	for _, phase := range []string{"learning", "translating"} {
+	for _, phase := range processingLanes(physicalMemoryBytes()) {
 		workers.Add(1)
 		go func(phase string) {
 			defer workers.Done()
@@ -553,6 +558,7 @@ func (s *Server) wakeProcessing() {
 	}
 	s.processingMu.Lock()
 	defer s.processingMu.Unlock()
+	s.processingWakes.Add(1)
 	// Reset only jobs blocked on a missing connection, never interrupted/failed jobs.
 	rows, e := s.Store.DB.Query("SELECT body FROM document_processing WHERE status='waiting' OR json_extract(body,'$.translating.status')='waiting'")
 	if e != nil {
@@ -573,6 +579,7 @@ func (s *Server) wakeProcessing() {
 		}
 		p.Status = "queued"
 		p.Detail = "等待继续处理"
+		p.WaitReason = ""
 		p.wakeStages = true
 		_ = s.Store.saveProcessing(p)
 	}

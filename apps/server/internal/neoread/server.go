@@ -66,6 +66,9 @@ type Server struct {
 	translationMu          sync.Mutex
 	translationSubscribers map[string]map[chan TranslationBlock]struct{}
 	processingMu           sync.Mutex
+	// processingWakes counts wakeProcessing runs, so work that hit a provider
+	// rejection can tell whether the user changed a connection meanwhile.
+	processingWakes        atomic.Uint64
 	bookLayout             bookLayoutState
 	ocrDownload            ocrDownload
 	ocrProbes              ocrProbes
@@ -305,6 +308,13 @@ func (s *Server) Handler() http.Handler {
 			n, ok := value.(float64)
 			if !ok || n < minLayoutPanelConfidence || n > maxLayoutPanelConfidence {
 				fail(w, 400, "子图置信度须在 0.2—0.5 之间")
+				return
+			}
+		}
+		if value, exists := v["formulaConcurrency"]; exists {
+			n, ok := value.(float64)
+			if !ok || n < 0 || n > maxFormulaConcurrency || n != float64(int(n)) {
+				fail(w, 400, "公式转换并发数须为 0—5 的整数")
 				return
 			}
 		}
@@ -627,6 +637,7 @@ func (s *Server) importFileToCategory(ctx context.Context, temp, filename, libra
 		return failure(500, "书库保存失败")
 	}
 	success = true
+	s.sealOriginal(dest)
 	if saved, e := s.Store.Document(d.ID); e == nil {
 		d = saved
 	}
